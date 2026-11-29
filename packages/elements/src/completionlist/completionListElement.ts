@@ -45,6 +45,12 @@ export interface CompletionListItem {
     readonly filterText?: string;
     /** Ключ сортировки источника (у LSP — `sortText`); при равенстве порядок исходный. */
     readonly sortText?: string;
+    /**
+     * Группа сортировки, сравнивается раньше ранга совпадения: меньшая — выше
+     * (по умолчанию 0). Так хост ставит сниппеты над или под остальными пунктами,
+     * как `editor.snippetSuggestions: top|bottom` в VS Code.
+     */
+    readonly sortGroup?: number;
     /** Устаревший пункт (`CompletionItemTag.Deprecated`): лейбл зачёркнут, как в suggest widget VS Code. */
     readonly deprecated?: boolean;
     /**
@@ -149,11 +155,13 @@ export class CompletionListElement extends TUIElement {
         // «Последний непустой»: при доборе не сворачиваем список до нуля.
         if (keepLastNonEmpty && matched.length === 0 && this.filteredItems.length > 0) return;
 
-        // Порядок: сначала совпадения с НАЧАЛА (их пользователь и набирает),
-        // потом совпадения внутри слова; внутри группы — по ключу источника
-        // (`sortText`). Сортировка стабильная, поэтому пункты без ключа
-        // сохраняют исходный порядок провайдера.
+        // Порядок: сначала группа хоста (`sortGroup`), затем совпадения с НАЧАЛА
+        // (их пользователь и набирает), потом совпадения внутри слова; внутри
+        // — по ключу источника (`sortText`). Сортировка стабильная, поэтому
+        // пункты без ключа сохраняют исходный порядок провайдера.
         this.filteredItems = matched.sort((a, b) => {
+            const group = (a.sortGroup ?? 0) - (b.sortGroup ?? 0);
+            if (group !== 0) return group;
             const rank = matchRank(a, needle) - matchRank(b, needle);
             if (rank !== 0) return rank;
             const aKey = a.sortText ?? "";
