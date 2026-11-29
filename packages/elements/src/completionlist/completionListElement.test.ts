@@ -251,6 +251,18 @@ describe("CompletionListElement — данные источника (filterText/
         expect(w.items.map((i) => i.label)).toEqual(["zeta", "in_the_middle_zz"]);
     });
 
+    it("sortGroup сравнивается раньше ранга совпадения: меньшая группа выше", () => {
+        const w = makeWidget([
+            { label: "forEach", sortText: "a" },
+            { label: "afor", sortText: "z", sortGroup: -1 },
+            { label: "for", sortText: "z", sortGroup: 1 },
+            { label: "format", sortText: "b" },
+        ]);
+        w.setFilter("for");
+        // `afor` совпал лишь внутри слова, но его группа меньше; `for` совпал с начала, но группа больше.
+        expect(w.items.map((i) => i.label)).toEqual(["afor", "forEach", "format", "for"]);
+    });
+
     it("без sortText порядок источника сохраняется", () => {
         const w = makeWidget(ITEMS);
         w.setFilter("in");
