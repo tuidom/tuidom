@@ -43,8 +43,8 @@ describe("CompletionListElement — deprecated", () => {
 
     it("draws a regular item next to a deprecated one without the strike", () => {
         const screen = render([
-            { label: "oldFn", deprecated: true },
-            { label: "newFn", deprecated: false },
+            { label: "oldFn", deprecated: true, sortText: "0" },
+            { label: "newFn", deprecated: false, sortText: "1" },
         ]);
         expect(rowStyles(screen, 1, LABEL_X, LABEL_X + 5)).toEqual(Array(5).fill(StyleFlags.Strikethrough));
         expect(rowStyles(screen, 2, LABEL_X, LABEL_X + 5)).toEqual(Array(5).fill(StyleFlags.None));
