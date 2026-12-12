@@ -18,7 +18,7 @@ export default defineConfig({
                 // недостающие тесты.
                 statements: 99.62,
                 branches: 99.82,
-                functions: 99.04,
+                functions: 99.05,
                 lines: 99.66,
             },
             reporter: ["text", "lcov", "json", "json-summary", "text-summary"],

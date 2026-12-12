@@ -43,10 +43,13 @@ export interface CompletionListItem {
      * не нашла бы ни одного при префиксе `.`.
      */
     readonly filterText?: string;
-    /** Ключ сортировки источника (у LSP — `sortText`); при равенстве порядок исходный. */
+    /**
+     * Ключ сортировки источника (у LSP — `sortText`), сравнивается без учёта регистра
+     * и только если он есть у обоих пунктов (`defaultComparator` в VS Code `suggest.ts`).
+     */
     readonly sortText?: string;
     /**
-     * Группа сортировки, сравнивается раньше ранга совпадения: меньшая — выше
+     * Группа сортировки, сравнивается раньше счёта совпадения: меньшая — выше
      * (по умолчанию 0). Так хост ставит сниппеты над или под остальными пунктами,
      * как `editor.snippetSuggestions: top|bottom` в VS Code.
      */
@@ -55,11 +58,38 @@ export interface CompletionListItem {
     readonly deprecated?: boolean;
     /**
      * Пункт просит выбор при открытии и после каждой пере-фильтрации — как `preselect`
-     * в VS Code (`suggestMemory.ts` `Memory.select`): берётся первый такой пункт в группе
-     * лучшего ранга совпадения, ниже неё выбор не тянется.
+     * в VS Code (`suggestMemory.ts` `Memory.select`): берётся первый такой пункт среди
+     * пунктов со счётом первого, ниже них выбор не тянется.
      */
     readonly preselect?: boolean;
     readonly data?: unknown;
+}
+
+/**
+ * Матчер списка: по набранному слову и числу кандидатов текущего прохода
+ * возвращает функцию счёта пункта — `number` (больше — выше) или `null` («отсеять»).
+ * Хост ставит свой (Diode — `fuzzyScore` VS Code); функция счёта читает только
+ * `label`/`filterText`: остальные поля пункта могут быть ленивыми геттерами хоста.
+ */
+export type CompletionMatcher = (word: string, candidateCount: number) => (item: CompletionListItem) => number | null;
+
+/**
+ * Матчер по умолчанию: подстрока без учёта регистра в `filterText ?? label`,
+ * совпадение с начала выше совпадения внутри.
+ */
+export const substringMatcher: CompletionMatcher = (word) => {
+    const needle = word.toLowerCase();
+    return (item) => {
+        const text = matchText(item).toLowerCase();
+        if (text.startsWith(needle)) return 1;
+        return text.includes(needle) ? 0 : null;
+    };
+};
+
+interface ScoredItem {
+    readonly item: CompletionListItem;
+    readonly score: number;
+    readonly index: number;
 }
 
 /**
@@ -79,6 +109,12 @@ export class CompletionListElement extends TUIElement {
     public maxVisibleItems = 10;
     public preferredWidth = 40;
 
+    /**
+     * Отбор и счёт пунктов при непустом слове фильтра; ставится до `setItems`.
+     * Пустое слово матчер не зовёт: проходят все пункты с равным счётом.
+     */
+    public matcher: CompletionMatcher = substringMatcher;
+
     public onAccept: ((item: CompletionListItem) => void) | null = null;
     /**
      * Сменился выбранный пункт (клавиатурой, мышью или пере-фильтрацией).
@@ -90,6 +126,11 @@ export class CompletionListElement extends TUIElement {
     private allItems: readonly CompletionListItem[] = [];
     private filteredItems: readonly CompletionListItem[] = [];
     private filterValue = "";
+    /**
+     * Совпадения прошлого прохода и его слово — источник инкрементального прохода
+     * (`Refilter.Incr` в VS Code `completionModel.ts`); `null` — после `setItems`.
+     */
+    private lastPass: { readonly word: string; readonly matched: readonly CompletionListItem[] } | null = null;
     private selectedIndexValue = 0;
     private scrollOffset = 0;
     /** Кэш {@link contentWidth}; сбрасывается сменой отфильтрованного списка. */
@@ -112,6 +153,7 @@ export class CompletionListElement extends TUIElement {
     /** Задаёт полный набор элементов; переприменяет текущий фильтр (fresh). */
     public setItems(items: readonly CompletionListItem[]): void {
         this.allItems = items;
+        this.lastPass = null;
         this.applyFilter(false);
     }
 
@@ -147,29 +189,33 @@ export class CompletionListElement extends TUIElement {
     // ─── Filtering ───────────────────────────────────────────────────────────
 
     private applyFilter(keepLastNonEmpty: boolean): void {
-        const needle = this.filterValue.toLowerCase();
-        const matched =
-            needle === ""
-                ? [...this.allItems]
-                : this.allItems.filter((item) => matchText(item).toLowerCase().includes(needle));
+        const word = this.filterValue;
+        // Слово выросло — совпасть могут только прошлые совпадения, остальных не смотрим.
+        const source =
+            this.lastPass !== null && word.length > this.lastPass.word.length && word.startsWith(this.lastPass.word)
+                ? this.lastPass.matched
+                : this.allItems;
+        const scored: ScoredItem[] = [];
+        if (word === "") {
+            source.forEach((item, index) => scored.push({ item, score: 0, index }));
+        } else {
+            const score = this.matcher(word, source.length);
+            source.forEach((item, index) => {
+                const value = score(item);
+                if (value !== null) scored.push({ item, score: value, index });
+            });
+        }
+        this.lastPass = { word, matched: scored.map((entry) => entry.item) };
         // «Последний непустой»: при доборе не сворачиваем список до нуля.
-        if (keepLastNonEmpty && matched.length === 0 && this.filteredItems.length > 0) return;
+        if (keepLastNonEmpty && scored.length === 0 && this.filteredItems.length > 0) return;
 
-        // Порядок: сначала группа хоста (`sortGroup`), затем совпадения с НАЧАЛА
-        // (их пользователь и набирает), потом совпадения внутри слова; внутри
-        // — по ключу источника (`sortText`). Сортировка стабильная, поэтому
-        // пункты без ключа сохраняют исходный порядок провайдера.
-        this.filteredItems = matched.sort((a, b) => {
-            const group = (a.sortGroup ?? 0) - (b.sortGroup ?? 0);
-            if (group !== 0) return group;
-            const rank = matchRank(a, needle) - matchRank(b, needle);
-            if (rank !== 0) return rank;
-            const aKey = a.sortText ?? "";
-            const bKey = b.sortText ?? "";
-            return aKey < bKey ? -1 : aKey > bKey ? 1 : 0;
-        });
+        // Порядок VS Code (`CompletionModel` поверх `defaultComparator`): группа хоста
+        // (`sortGroup`), счёт по убыванию, `sortText` без учёта регистра, label, kind,
+        // исходный порядок.
+        scored.sort(compareScored);
+        this.filteredItems = scored.map((entry) => entry.item);
         this.contentWidthCache = null;
-        this.selectedIndexValue = preselectIndex(this.filteredItems, needle);
+        this.selectedIndexValue = preselectIndex(scored);
         this.scrollOffset = 0;
         this.ensureVisible(this.selectedIndexValue);
         this.markDirty();
@@ -411,20 +457,35 @@ function matchText(item: CompletionListItem): string {
 }
 
 /**
- * Индекс первого `preselect`-пункта в группе лучшего ранга (список уже отсортирован,
- * лучший ранг — у первого пункта), иначе 0.
+ * Индекс первого `preselect`-пункта среди пунктов со счётом первого (список уже
+ * отсортирован), иначе 0.
  */
-function preselectIndex(items: readonly CompletionListItem[], needle: string): number {
-    const topRank = items.length > 0 ? matchRank(items[0], needle) : 0;
+function preselectIndex(items: readonly ScoredItem[]): number {
     for (let i = 0; i < items.length; i++) {
-        if (matchRank(items[i], needle) !== topRank) break;
-        if (items[i].preselect === true) return i;
+        if (items[i].score !== items[0].score) break;
+        if (items[i].item.preselect === true) return i;
     }
     return 0;
 }
 
-/** 0 — совпадение с начала, 1 — где-то внутри (при пустом фильтре все равны). */
-function matchRank(item: CompletionListItem, needle: string): number {
-    if (needle === "") return 0;
-    return matchText(item).toLowerCase().startsWith(needle) ? 0 : 1;
+function compareScored(a: ScoredItem, b: ScoredItem): number {
+    const group = (a.item.sortGroup ?? 0) - (b.item.sortGroup ?? 0);
+    if (group !== 0) return group;
+    if (a.score !== b.score) return b.score - a.score;
+    const order = compareItems(a.item, b.item);
+    return order !== 0 ? order : a.index - b.index;
+}
+
+/** `defaultComparator` VS Code (`suggest.ts`): `sortText` без регистра, если он у обоих, затем label, kind. */
+function compareItems(a: CompletionListItem, b: CompletionListItem): number {
+    if (a.sortText !== undefined && b.sortText !== undefined) {
+        const order = compareStrings(a.sortText.toLowerCase(), b.sortText.toLowerCase());
+        if (order !== 0) return order;
+    }
+    const order = compareStrings(a.label, b.label);
+    return order !== 0 ? order : (a.kind ?? 0) - (b.kind ?? 0);
+}
+
+function compareStrings(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
 }

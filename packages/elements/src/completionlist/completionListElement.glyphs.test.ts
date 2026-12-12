@@ -14,8 +14,8 @@ function kindIcons(list: CompletionListElement): string[] {
 function makeList(): CompletionListElement {
     const list = new CompletionListElement();
     list.setItems([
-        { label: "getTime", kind: 1 },
-        { label: "Date", kind: 6 },
+        { label: "Date", kind: 1 },
+        { label: "getTime", kind: 6 },
     ]);
     return list;
 }

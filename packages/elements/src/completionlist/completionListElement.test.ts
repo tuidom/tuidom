@@ -14,8 +14,8 @@ function makeWidget(items: CompletionListItem[]): CompletionListElement {
 }
 
 const ITEMS: CompletionListItem[] = [
-    { label: "indent_style", kind: 9, data: 1 },
-    { label: "indent_size", kind: 9, data: 2 },
+    { label: "indent_size", kind: 9, data: 1 },
+    { label: "indent_style", kind: 9, data: 2 },
     { label: "insert_final_newline", kind: 4, data: 3 },
 ];
 
@@ -31,7 +31,7 @@ describe("CompletionListElement", () => {
     it("показывает все элементы без фильтра", () => {
         const w = makeWidget(ITEMS);
         expect(w.items).toHaveLength(3);
-        expect(w.getSelectedItem()?.label).toBe("indent_style");
+        expect(w.getSelectedItem()?.label).toBe("indent_size");
     });
 
     it("не забирает фокус (focusable=false)", () => {
@@ -42,7 +42,7 @@ describe("CompletionListElement", () => {
     it("фильтрует по подстроке (case-insensitive)", () => {
         const w = makeWidget(ITEMS);
         w.setFilter("IND");
-        expect(w.items.map((i) => i.label)).toEqual(["indent_style", "indent_size"]);
+        expect(w.items.map((i) => i.label)).toEqual(["indent_size", "indent_style"]);
         w.setFilter("final");
         expect(w.items.map((i) => i.label)).toEqual(["insert_final_newline"]);
     });
@@ -56,11 +56,11 @@ describe("CompletionListElement", () => {
     it("refineFilter оставляет последний непустой список при нуле совпадений", () => {
         const w = makeWidget(ITEMS);
         w.refineFilter("ind");
-        expect(w.items.map((i) => i.label)).toEqual(["indent_style", "indent_size"]);
+        expect(w.items.map((i) => i.label)).toEqual(["indent_size", "indent_style"]);
         w.refineFilter("indz"); // ничего не матчит — держим прошлый непустой
-        expect(w.items.map((i) => i.label)).toEqual(["indent_style", "indent_size"]);
+        expect(w.items.map((i) => i.label)).toEqual(["indent_size", "indent_style"]);
         w.refineFilter("indent_s"); // снова совпадает — обновляем
-        expect(w.items.map((i) => i.label)).toEqual(["indent_style", "indent_size"]);
+        expect(w.items.map((i) => i.label)).toEqual(["indent_size", "indent_style"]);
     });
 
     it("selectNext/Previous двигают выбор с clamp (без wrap)", () => {
@@ -176,19 +176,19 @@ describe("CompletionListElement", () => {
     });
 
     it("скроллит окно при навигации вниз и обратно вверх", () => {
-        const many = Array.from({ length: 15 }, (_, i) => ({ label: `item${i}`, data: i }));
+        const many = Array.from({ length: 15 }, (_, i) => ({ label: `item${String(i).padStart(2, "0")}`, data: i }));
         const w = makeWidget(many);
         w.maxVisibleItems = 5;
         for (let i = 0; i < 9; i++) w.selectNext(); // до index 9 — окно уехало вниз
         expect(w.selectedIndex).toBe(9);
-        expect(renderToString(w)).toContain("item9");
+        expect(renderToString(w)).toContain("item09");
         for (let i = 0; i < 9; i++) w.selectPrevious(); // назад к 0 — окно вверх
         expect(w.selectedIndex).toBe(0);
-        expect(renderToString(w)).toContain("item0");
+        expect(renderToString(w)).toContain("item00");
     });
 
     it("page-навигация двигает на видимое окно", () => {
-        const many = Array.from({ length: 15 }, (_, i) => ({ label: `item${i}`, data: i }));
+        const many = Array.from({ length: 15 }, (_, i) => ({ label: `item${String(i).padStart(2, "0")}`, data: i }));
         const w = makeWidget(many);
         w.maxVisibleItems = 5;
         w.selectNextPage();
@@ -251,7 +251,7 @@ describe("CompletionListElement — данные источника (filterText/
         expect(w.items.map((i) => i.label)).toEqual(["zeta", "in_the_middle_zz"]);
     });
 
-    it("sortGroup сравнивается раньше ранга совпадения: меньшая группа выше", () => {
+    it("sortGroup сравнивается раньше счёта: меньшая группа выше", () => {
         const w = makeWidget([
             { label: "forEach", sortText: "a" },
             { label: "afor", sortText: "z", sortGroup: -1 },
@@ -263,10 +263,29 @@ describe("CompletionListElement — данные источника (filterText/
         expect(w.items.map((i) => i.label)).toEqual(["afor", "forEach", "format", "for"]);
     });
 
-    it("без sortText порядок источника сохраняется", () => {
+    it("sortText сравнивается без учёта регистра, как sortTextLow в VS Code", () => {
+        const w = makeWidget([
+            { label: "PathLike", sortText: "0.9999.PathLike" },
+            { label: "path", sortText: "0.9999.path" },
+        ]);
+        // С учётом регистра `0.9999.PathLike` < `0.9999.path`.
+        expect(w.items.map((i) => i.label)).toEqual(["path", "PathLike"]);
+    });
+
+    it("без sortText у одного из пунктов сравнивает label, затем kind, затем исходный порядок", () => {
+        const w = makeWidget([
+            { label: "beta", sortText: "0", data: 1 },
+            { label: "alpha", kind: 5, data: 2 },
+            { label: "alpha", data: 3 },
+            { label: "alpha", kind: 5, data: 4 },
+        ]);
+        expect(w.items.map((i) => i.data)).toEqual([3, 2, 4, 1]);
+    });
+
+    it("без sortText сортирует по label", () => {
         const w = makeWidget(ITEMS);
         w.setFilter("in");
-        expect(w.items.map((i) => i.label)).toEqual(["indent_style", "indent_size", "insert_final_newline"]);
+        expect(w.items.map((i) => i.label)).toEqual(["indent_size", "indent_style", "insert_final_newline"]);
     });
 
     it("рисует сигнатуру labelDetail сразу за лейблом", () => {

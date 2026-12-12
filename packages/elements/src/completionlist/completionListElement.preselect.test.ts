@@ -26,29 +26,29 @@ describe("CompletionListElement — preselect", () => {
         expect(w.selectedIndex).toBe(0);
     });
 
-    it("re-applies preselect after every refilter, inside the best-rank group", () => {
+    it("re-applies preselect after every refilter, among the items with the best score", () => {
         const w = makeWidget([
-            { label: "colorRed" },
+            { label: "colorA" },
             { label: "colorBlue", preselect: true },
             { label: "myColor", preselect: true },
         ]);
         w.refineFilter("col");
-        // Prefix matches (colorRed, colorBlue) rank above the substring match (myColor).
-        expect(w.items.map((i) => i.label)).toEqual(["colorRed", "colorBlue", "myColor"]);
+        // Prefix matches (colorA, colorBlue) score above the substring match (myColor).
+        expect(w.items.map((i) => i.label)).toEqual(["colorA", "colorBlue", "myColor"]);
         expect(w.getSelectedItem()?.label).toBe("colorBlue");
         w.selectNext();
         w.refineFilter("colo");
         expect(w.getSelectedItem()?.label).toBe("colorBlue");
     });
 
-    it("a preselect item below the best-rank group does not pull the selection", () => {
+    it("a preselect item scored below the first item does not pull the selection", () => {
         const w = makeWidget([{ label: "colorRed" }, { label: "myColor", preselect: true }]);
         w.setFilter("col");
         expect(w.items.map((i) => i.label)).toEqual(["colorRed", "myColor"]);
         expect(w.selectedIndex).toBe(0);
     });
 
-    it("a substring-only list keeps preselect: the best rank is the first item's", () => {
+    it("a substring-only list keeps preselect: the best score is the first item's", () => {
         const w = makeWidget([{ label: "myColor" }, { label: "yourColor", preselect: true }]);
         w.setFilter("col");
         expect(w.getSelectedItem()?.label).toBe("yourColor");
