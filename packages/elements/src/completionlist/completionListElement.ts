@@ -65,13 +65,35 @@ export interface CompletionListItem {
     readonly data?: unknown;
 }
 
+/** Диапазон `[start, end)` подсветки — индексы строки `label` (code units), не ячейки. */
+export interface CompletionHighlight {
+    readonly start: number;
+    readonly end: number;
+}
+
+/**
+ * Совпадение пункта со счётом и подсветкой совпавших символов лейбла — как
+ * `createMatches(score)` в suggest widget VS Code.
+ */
+export interface CompletionMatch {
+    readonly score: number;
+    readonly highlights: readonly CompletionHighlight[];
+}
+
 /**
  * Матчер списка: по набранному слову и числу кандидатов текущего прохода
- * возвращает функцию счёта пункта — `number` (больше — выше) или `null` («отсеять»).
+ * возвращает функцию счёта пункта — `number` (больше — выше), {@link CompletionMatch}
+ * (счёт плюс подсветка лейбла) или `null` («отсеять»).
  * Хост ставит свой (Diode — `fuzzyScore` VS Code); функция счёта читает только
  * `label`/`filterText`: остальные поля пункта могут быть ленивыми геттерами хоста.
  */
-export type CompletionMatcher = (word: string, candidateCount: number) => (item: CompletionListItem) => number | null;
+export type CompletionMatcher = (
+    word: string,
+    candidateCount: number,
+) => (item: CompletionListItem) => number | CompletionMatch | null;
+
+const NO_HIGHLIGHTS: readonly CompletionHighlight[] = [];
+const ELLIPSIS = "…";
 
 /**
  * Матчер по умолчанию: подстрока без учёта регистра в `filterText ?? label`,
@@ -89,6 +111,7 @@ export const substringMatcher: CompletionMatcher = (word) => {
 interface ScoredItem {
     readonly item: CompletionListItem;
     readonly score: number;
+    readonly highlights: readonly CompletionHighlight[];
     readonly index: number;
 }
 
@@ -125,6 +148,8 @@ export class CompletionListElement extends TUIElement {
 
     private allItems: readonly CompletionListItem[] = [];
     private filteredItems: readonly CompletionListItem[] = [];
+    /** Подсветка лейблов, параллельно {@link filteredItems}. */
+    private filteredHighlights: readonly (readonly CompletionHighlight[])[] = [];
     private filterValue = "";
     /**
      * Совпадения прошлого прохода и его слово — источник инкрементального прохода
@@ -197,12 +222,14 @@ export class CompletionListElement extends TUIElement {
                 : this.allItems;
         const scored: ScoredItem[] = [];
         if (word === "") {
-            source.forEach((item, index) => scored.push({ item, score: 0, index }));
+            source.forEach((item, index) => scored.push({ item, score: 0, highlights: NO_HIGHLIGHTS, index }));
         } else {
             const score = this.matcher(word, source.length);
             source.forEach((item, index) => {
                 const value = score(item);
-                if (value !== null) scored.push({ item, score: value, index });
+                if (value === null) return;
+                if (typeof value === "number") scored.push({ item, score: value, highlights: NO_HIGHLIGHTS, index });
+                else scored.push({ item, score: value.score, highlights: value.highlights, index });
             });
         }
         this.lastPass = { word, matched: scored.map((entry) => entry.item) };
@@ -214,6 +241,7 @@ export class CompletionListElement extends TUIElement {
         // исходный порядок.
         scored.sort(compareScored);
         this.filteredItems = scored.map((entry) => entry.item);
+        this.filteredHighlights = scored.map((entry) => entry.highlights);
         this.contentWidthCache = null;
         this.selectedIndexValue = preselectIndex(scored);
         this.scrollOffset = 0;
@@ -348,14 +376,28 @@ export class CompletionListElement extends TUIElement {
         // Label (приоритет, усечение по остатку)
         const labelAvail = Math.max(0, contentRight - rightWidth - LABEL_X);
         const labelNatural = new DisplayLine(item.label).displayWidth;
-        const labelText = labelNatural <= labelAvail ? item.label : truncateEnd(item.label, labelAvail);
+        const labelText = labelNatural <= labelAvail ? item.label : truncateEnd(item.label, labelAvail, ELLIPSIS);
+        // У усечённого лейбла префикс сохраняет индексы исходной строки, `…` за ним не подсвечиваем.
+        const keptLength = labelText === item.label ? labelText.length : labelText.length - ELLIPSIS.length;
+        // У устаревшего пункта подсветки нет — как `matches = []` в VS Code `renderElement`.
+        const highlights = item.deprecated === true ? NO_HIGHLIGHTS : this.filteredHighlights[itemIndex];
+        const highlightStyle = {
+            fg: this.styleVar(
+                isSelected ? "editorSuggestWidget.focusHighlightForeground" : "editorSuggestWidget.highlightForeground",
+            ),
+            style: StyleFlags.Bold,
+        };
         context.drawText(
             LABEL_X,
             rowY,
             labelText,
             { fg: rowFg, bg: rowBg, style: item.deprecated === true ? StyleFlags.Strikethrough : StyleFlags.None },
-            // Не шире текста: добивка пробелами за лейблом понесла бы зачёркивание.
-            { maxWidth: Math.min(labelNatural, labelAvail) },
+            {
+                // Не шире текста: добивка пробелами за лейблом понесла бы зачёркивание.
+                maxWidth: Math.min(labelNatural, labelAvail),
+                getStyle: (offset) =>
+                    offset < keptLength && isHighlighted(highlights, offset) ? highlightStyle : undefined,
+            },
         );
 
         // Сигнатура вплотную за лейблом (labelDetails.detail у LSP) — приглушённо
@@ -454,6 +496,10 @@ export class CompletionListElement extends TUIElement {
  */
 function matchText(item: CompletionListItem): string {
     return item.filterText ?? item.label;
+}
+
+function isHighlighted(highlights: readonly CompletionHighlight[], offset: number): boolean {
+    return highlights.some((range) => offset >= range.start && offset < range.end);
 }
 
 /**

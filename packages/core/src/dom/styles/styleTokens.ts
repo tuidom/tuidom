@@ -109,6 +109,9 @@ export const STYLE_TOKEN_DEFAULTS = {
     "editorSuggestWidget.selectedForeground": packRgb(255, 255, 255),
     "editorSuggestWidget.iconForeground": packRgb(130, 170, 255),
     "editorSuggestWidget.detailForeground": packRgb(120, 120, 130),
+    // Совпавшие с набранным символы лейбла; дефолт VS Code — `list.highlightForeground`.
+    "editorSuggestWidget.highlightForeground": packRgb(100, 200, 255),
+    "editorSuggestWidget.focusHighlightForeground": packRgb(100, 200, 255),
 
     // ── Оверлеи ──
     // Тень попапа (`TUIElement.shadow`): полупрозрачный чёрный, композитится с
