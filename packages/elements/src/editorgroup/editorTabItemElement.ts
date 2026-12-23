@@ -1,6 +1,8 @@
 import { BoxConstraints, Size } from "@tuidom/core/common/geometryPromitives";
+import { measureTextWidth } from "@tuidom/core/common/measureTextWidth";
 import { StyleFlags } from "@tuidom/core/common/styleFlags";
 import type { TUIContextMenuEvent, TUIMouseEvent } from "@tuidom/core/dom/events/tuiMouseEvent";
+import type { StyleColor } from "@tuidom/core/dom/styles/tuiStyle";
 import { RenderContext, TUIElement } from "@tuidom/core/dom/tuiElement";
 
 const CLOSE_CHAR = "×";
@@ -26,6 +28,8 @@ export class EditorTabItemElement extends TUIElement {
     private readOnly: boolean;
     private deleted: boolean;
     private preview: boolean;
+    private labelColor: StyleColor | undefined;
+    private badge: string;
     private paddingLeft: number;
     private paddingRight: number;
     private hovered = false;
@@ -45,6 +49,8 @@ export class EditorTabItemElement extends TUIElement {
             readOnly?: boolean;
             deleted?: boolean;
             preview?: boolean;
+            labelColor?: StyleColor;
+            badge?: string;
             paddingLeft?: number;
             paddingRight?: number;
         },
@@ -59,6 +65,8 @@ export class EditorTabItemElement extends TUIElement {
         this.setStyleState(DELETED_STATE, this.deleted);
         this.preview = options?.preview ?? false;
         this.setStyleState(PREVIEW_STATE, this.preview);
+        this.labelColor = options?.labelColor;
+        this.badge = options?.badge ?? "";
         this.paddingLeft = options?.paddingLeft ?? 1;
         this.paddingRight = options?.paddingRight ?? 1;
 
@@ -176,6 +184,26 @@ export class EditorTabItemElement extends TUIElement {
         this.markDirty();
     }
 
+    public getLabelColor(): StyleColor | undefined {
+        return this.labelColor;
+    }
+
+    public getBadge(): string {
+        return this.badge;
+    }
+
+    /**
+     * A file decoration (VS Code `ResourceLabel` with `fileDecorations`): the color of the name and
+     * of the badge, active tab or not, and a short badge between the name and the trailing slot.
+     * A deleted file keeps the color its owner declares for {@link DELETED_STATE}.
+     */
+    public setDecoration(labelColor: StyleColor | undefined, badge: string): void {
+        if (this.labelColor === labelColor && this.badge === badge) return;
+        this.labelColor = labelColor;
+        this.badge = badge;
+        this.markDirty();
+    }
+
     public getLeadingEdge(): boolean {
         return this.leadingEdgeValue;
     }
@@ -212,7 +240,7 @@ export class EditorTabItemElement extends TUIElement {
     // ─── Content Layout ───
 
     private getContentWidth(): number {
-        // [paddingLeft][icon " "][lock " "][label][" ●/×"][paddingRight]
+        // [paddingLeft][icon " "][lock " "][label][" badge"][" ●/×"][paddingRight]
         // The trailing slot shows the modified dot OR the close cross — never both —
         // so the tab width stays stable regardless of modified/hover state. The lock
         // is the one part that does change the width: read-only is a rare, sticky
@@ -220,7 +248,21 @@ export class EditorTabItemElement extends TUIElement {
         const iconPart = this.icon.length > 0 ? this.icon.length + 1 : 0; // icon + space
         const lockPart = this.readOnly ? 2 : 0; // lock (one cell, see GLYPH_TOKEN_DEFAULTS) + space
         const trailingPart = 2; // " ●" or " ×"
-        return SIDES + this.paddingLeft + iconPart + lockPart + this.label.length + trailingPart + this.paddingRight;
+        return (
+            SIDES +
+            this.paddingLeft +
+            iconPart +
+            lockPart +
+            this.label.length +
+            this.getBadgePart() +
+            trailingPart +
+            this.paddingRight
+        );
+    }
+
+    /** `" badge"`, nothing without a badge. */
+    private getBadgePart(): number {
+        return this.badge === "" ? 0 : 1 + measureTextWidth(this.badge);
     }
 
     private getCloseButtonStart(): number {
@@ -286,7 +328,10 @@ export class EditorTabItemElement extends TUIElement {
         this.renderLabelRow(context, right);
     }
 
-    /** `[paddingLeft][icon ][lock ][label][ ●/×][paddingRight]` between the side lines. */
+    /**
+     * `[paddingLeft][icon ][lock ][label][ badge][ ●/×][paddingRight]` between the side lines. In a
+     * tab too narrow for all of it the name is cut first, the badge stays.
+     */
     private renderLabelRow(context: RenderContext, end: number): void {
         const resolved = this.resolvedStyle;
         const fg = resolved.fg;
@@ -311,9 +356,16 @@ export class EditorTabItemElement extends TUIElement {
         const labelStyle =
             (this.deleted ? StyleFlags.Strikethrough : StyleFlags.None) |
             (this.preview ? StyleFlags.Italic : StyleFlags.None);
-        for (let i = 0; i < this.label.length && x < end; i++) {
-            context.setCell(x, y, { char: this.label[i], fg, bg, style: labelStyle });
+        const labelFg = this.labelColor === undefined || this.deleted ? fg : this.resolveColor(this.labelColor);
+        const labelEnd = end - this.getBadgePart();
+        for (let i = 0; i < this.label.length && x < labelEnd; i++) {
+            context.setCell(x, y, { char: this.label[i], fg: labelFg, bg, style: labelStyle });
             x += 1;
+        }
+
+        if (this.badge !== "" && x <= labelEnd) {
+            context.drawText(x + 1, y, this.badge, { fg: labelFg, bg });
+            x += this.getBadgePart();
         }
 
         // Trailing indicator: the modified dot until the tab is hovered, then

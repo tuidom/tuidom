@@ -8,10 +8,10 @@ function tab(label: string, over: Partial<TabInfo> = {}): TabInfo {
 }
 
 describe("EditorTabStripElement.inspectState", () => {
-    it("reports tab labels with active/modified/readonly/deleted/preview flags", () => {
+    it("reports tab labels with active/modified/readonly/deleted/preview flags and the badge", () => {
         const strip = new EditorTabStripElement();
         strip.setTabs([
-            tab("a.ts", { isModified: true, isPreview: true }),
+            tab("a.ts", { isModified: true, isPreview: true, badge: "M" }),
             tab("b.log", { isReadOnly: true, isDeleted: true }),
         ]);
         strip.activeIndex = 1;
@@ -19,8 +19,24 @@ describe("EditorTabStripElement.inspectState", () => {
         expect(strip.inspectState()).toEqual({
             activeIndex: 1,
             tabs: [
-                { label: "a.ts", active: false, modified: true, readOnly: false, deleted: false, preview: true },
-                { label: "b.log", active: true, modified: false, readOnly: true, deleted: true, preview: false },
+                {
+                    label: "a.ts",
+                    active: false,
+                    modified: true,
+                    readOnly: false,
+                    deleted: false,
+                    preview: true,
+                    badge: "M",
+                },
+                {
+                    label: "b.log",
+                    active: true,
+                    modified: false,
+                    readOnly: true,
+                    deleted: true,
+                    preview: false,
+                    badge: "",
+                },
             ],
         });
     });
