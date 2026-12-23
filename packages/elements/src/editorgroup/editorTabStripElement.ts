@@ -1,4 +1,5 @@
 import { BoxConstraints, Size } from "@tuidom/core/common/geometryPromitives";
+import type { StyleColor } from "@tuidom/core/dom/styles/tuiStyle";
 import type { RenderContext } from "@tuidom/core/dom/tuiElement";
 import { TUIElement } from "@tuidom/core/dom/tuiElement";
 
@@ -26,6 +27,13 @@ export interface TabInfo {
      * курсивом (как preview editor VS Code).
      */
     isPreview?: boolean;
+    /**
+     * Color of the name and of the {@link badge} (a file decoration), a number or a token; the same
+     * for the active and an inactive tab. A deleted file stays in `list.errorForeground`.
+     */
+    labelColor?: StyleColor;
+    /** A short mark right after the name (a file decoration's letter). */
+    badge?: string;
 }
 
 // ─── EditorTabStripElement ───
@@ -87,7 +95,7 @@ export class EditorTabStripElement extends TUIElement {
         this.markDirty();
     }
 
-    /** Observable state: tab labels with active/modified/readonly/deleted/preview flags. */
+    /** Observable state: tab labels with active/modified/readonly/deleted/preview flags and the badge. */
     public override inspectState(): Record<string, unknown> {
         return {
             activeIndex: this.activeIndexValue,
@@ -98,6 +106,7 @@ export class EditorTabStripElement extends TUIElement {
                 readOnly: item.getReadOnly(),
                 deleted: item.getDeleted(),
                 preview: item.getPreview(),
+                badge: item.getBadge(),
             })),
         };
     }
@@ -121,12 +130,15 @@ export class EditorTabStripElement extends TUIElement {
                 item.setReadOnly(tab.isReadOnly);
                 item.setDeleted(tab.isDeleted ?? false);
                 item.setPreview(tab.isPreview ?? false);
+                item.setDecoration(tab.labelColor, tab.badge ?? "");
             } else {
                 item = new EditorTabItemElement(tab.label, tab.icon, tab.iconColor, {
                     modified: tab.isModified,
                     readOnly: tab.isReadOnly,
                     deleted: tab.isDeleted ?? false,
                     preview: tab.isPreview ?? false,
+                    labelColor: tab.labelColor,
+                    badge: tab.badge,
                     paddingLeft: 1,
                     paddingRight: 1,
                 });

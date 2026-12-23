@@ -217,6 +217,10 @@ Lines are `tab.border`; tabs and the baseline lie on `tab.activeBackground`;
 beside the tabs, above the line, the strip shows
 `editorGroupHeader.tabsBackground`.
 
+A tab can carry a file decoration: `labelColor` (a number or a token) paints the
+name, `badge` (a letter or two) stands after it in the same color. A tab too
+narrow for both cuts the name and keeps the badge.
+
 ### Repaint from layout
 
 An element whose look follows its children's layout (a frame drawing joints
