@@ -15,8 +15,21 @@ export interface ITreeItemAction {
     readonly idleIcon?: string;
 }
 
+/** Диапазон `[start, end)` подсветки — индексы строки метки (code units), не ячейки. */
+export interface ITreeLabelHighlight {
+    readonly start: number;
+    readonly end: number;
+}
+
 export interface ITreeItem {
     readonly label: string;
+    /**
+     * Подсвеченные части метки (`TreeItemLabel.highlights` VS Code): фон
+     * `list.filterMatchBackground` поверх фона строки, цвет текста не меняется.
+     * У компактной строки индексы — в тексте с «/». Части диапазона вне метки
+     * не рисуются.
+     */
+    readonly labelHighlights?: readonly ITreeLabelHighlight[];
     readonly icon?: string;
     readonly iconColor?: StyleColor;
     readonly collapsible: boolean;
