@@ -11,6 +11,7 @@ import { TreeViewElement } from "./treeViewElement.ts";
 const FG = packRgb(204, 204, 204);
 const BG = packRgb(24, 24, 24);
 const LABEL_COLOR = packRgb(115, 201, 145);
+const DESCRIPTION_FG = packRgb(171, 171, 171);
 const SELECTION_BG = packRgb(55, 55, 61);
 const MATCH = packRgba(234, 92, 0, 0x55);
 const MATCH_ON_ROW = compositeOver(MATCH, BG);
@@ -28,6 +29,7 @@ async function renderRows(rows: Row[], width = 30, scrollLeft = 0): Promise<Term
         getKey: (row) => String(rows.indexOf(row)),
     });
     tree.setStyleVars({
+        descriptionForeground: DESCRIPTION_FG,
         "list.filterMatchBackground": MATCH,
         "list.inactiveSelectionBackground": SELECTION_BG,
     });
@@ -128,6 +130,23 @@ describe("TreeViewElement - label highlights", () => {
         const row: Row = { label: "a版", labelHighlights: [{ start: 1, end: 2 }] };
         const screen = await renderRows([TOP, row], 4);
         expect(columns(screen, 1, MATCH_ON_ROW)).toEqual([3]);
+    });
+
+    it("a tab in the label: the highlight, the color and the description keep to the label's text", async () => {
+        const screen = await renderRows([
+            TOP,
+            {
+                label: "a\tb match",
+                description: "desc",
+                labelColor: LABEL_COLOR,
+                labelHighlights: [{ start: 4, end: 9 }],
+            },
+        ]);
+        expect(matched(screen, 1)).toBe("match");
+        const last = columns(screen, 1, MATCH_ON_ROW).at(-1)!;
+        expect(screen.getCell(new Point(last, 1)).fg).toBe(LABEL_COLOR);
+        expect(screen.getCell(new Point(last + 2, 1)).char).toBe("d");
+        expect(screen.getCell(new Point(last + 2, 1)).fg).toBe(DESCRIPTION_FG);
     });
 
     it("an empty range and no ranges paint nothing", async () => {

@@ -95,8 +95,6 @@ interface FlatTreeNode<T> {
     parentKey: string | null;
     /** Индекс родителя в плоском списке; -1 — узел верхнего уровня. */
     parentIndex: number;
-    /** Ширина метки в колонках: описание начинается через пробел после неё. */
-    labelWidth: number;
 }
 
 export class TreeViewElement<T> extends ScrollableElement {
@@ -493,9 +491,6 @@ export class TreeViewElement<T> extends ScrollableElement {
             // в контексте дерева: раскраска переживает смену темы без пере-пуша.
             const rowIconColor = node.item.iconColor !== undefined ? this.resolveColor(node.item.iconColor) : undefined;
             const labelColor = node.item.labelColor !== undefined ? this.resolveColor(node.item.labelColor) : undefined;
-            // Метка имени начинается сразу после иконки типа (если она есть).
-            const labelStart = this.labelStartX(node);
-            const labelEnd = labelStart + node.labelWidth;
             const italic = node.item.italic === true;
             // Цвет-декорация имени уступает выделению/курсору, чтобы выбранная строка
             // оставалась читаемой (тот же приоритет, что и у cutFg).
@@ -505,7 +500,10 @@ export class TreeViewElement<T> extends ScrollableElement {
             const descriptionFg = isCursor || isSelected ? rowFg : this.styleVar("descriptionForeground");
             const dl = new DisplayLine(rowText);
             const highlights = node.item.labelHighlights ?? [];
-            const labelOffset = this.rowPrefix(node).length;
+            // Границы метки — смещения в тексте строки, а не колонки: таб внутри неё
+            // занимает разное число ячеек в зависимости от колонки, где стоит.
+            const labelStart = this.rowPrefix(node).length;
+            const labelEnd = labelStart + rowLabel(node.item).length;
             const guideFgs =
                 activeGuides === null ? null : this.rowGuideColors(nodeIndex, activeGuides, showInactiveGuides);
 
@@ -529,15 +527,16 @@ export class TreeViewElement<T> extends ScrollableElement {
                 const w = slot ? slot.displayWidth : 1;
                 const offset = slot ? slot.offset : 0;
                 /* v8 ignore stop */
+                const inLabel = offset >= labelStart && offset < labelEnd;
                 let fg = rowFg;
 
                 // Override the name span with the git-status colour (deemphasised by
                 // selection above). Applies only to the label columns, so the type icon
                 // keeps its own colour.
-                if (labelColorActive && col >= labelStart && col < labelEnd) {
+                if (labelColorActive && inLabel) {
                     fg = labelColor;
                 }
-                if (col > labelEnd) {
+                if (offset > labelEnd) {
                     fg = descriptionFg;
                 }
 
@@ -563,11 +562,10 @@ export class TreeViewElement<T> extends ScrollableElement {
                 let style = underlined.some((span) => col >= span.start && col < span.end)
                     ? StyleFlags.Underline
                     : StyleFlags.None;
-                const inLabel = col >= labelStart && col < labelEnd;
                 if (italic && inLabel) style |= StyleFlags.Italic;
                 const highlighted =
                     inLabel &&
-                    highlights.some((range) => offset - labelOffset >= range.start && offset - labelOffset < range.end);
+                    highlights.some((range) => offset - labelStart >= range.start && offset - labelStart < range.end);
                 const cellX = screenX;
 
                 if (w === 2 && screenX + 1 >= viewportWidth) {
@@ -851,7 +849,7 @@ export class TreeViewElement<T> extends ScrollableElement {
 
             const labelWidth = this.textWidth(rowLabel(item), previousWidths, labelWidths);
             const index = this.flatNodes.length;
-            this.flatNodes.push({ element, depth, item, parentKey, parentIndex, labelWidth });
+            this.flatNodes.push({ element, depth, item, parentKey, parentIndex });
             const description = rowDescription(item);
             // indent + expandIcon + space + icon + space + label [+ space + description]
             // [+ space + symlink + badge]: бейджи прижаты к краю viewport'а поверх
