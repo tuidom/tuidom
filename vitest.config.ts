@@ -18,8 +18,8 @@ export default defineConfig({
                 // недостающие тесты.
                 statements: 99.62,
                 branches: 99.82,
-                functions: 99.05,
-                lines: 99.66,
+                functions: 99.06,
+                lines: 99.67,
             },
             reporter: ["text", "lcov", "json", "json-summary", "text-summary"],
             include: ["packages/*/src/**/*.ts"],

@@ -30,6 +30,13 @@ export interface ITreeItem {
      * не рисуются.
      */
     readonly labelHighlights?: readonly ITreeLabelHighlight[];
+    /**
+     * Чекбокс строки (`TreeItem.checkboxState` VS Code): `[✓]`/`[ ]` между шевроном
+     * и иконкой, цвета — токены `checkbox.*`. Без поля у строки нет ни чекбокса, ни
+     * места под него. Клик по нему и Space на строке зовут
+     * {@link TreeViewElement.onToggleCheckbox}; состояние хранит провайдер.
+     */
+    readonly checked?: boolean;
     readonly icon?: string;
     readonly iconColor?: StyleColor;
     readonly collapsible: boolean;

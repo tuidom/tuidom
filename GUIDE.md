@@ -227,6 +227,12 @@ narrow for both cuts the name and keeps the badge.
 `[start, end)` range, in string offsets, gets the `list.filterMatchBackground`
 background over the row's own one, so it stays visible on a selected row.
 
+`ITreeItem.checked` gives the row a checkbox, `[✓]` or `[ ]`, between the chevron
+and the icon; a row without the field reserves no space for one. The provider owns
+the state: a click on the box (which neither selects nor opens the row) or Space on
+the cursor row calls `onToggleCheckbox`; change the state there and call
+`rerender()`, which rereads the rows without asking for children again.
+
 ### Repaint from layout
 
 An element whose look follows its children's layout (a frame drawing joints

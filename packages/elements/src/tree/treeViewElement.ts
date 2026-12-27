@@ -17,6 +17,9 @@ const TYPEAHEAD_TIMEOUT_MS = 800;
 const SYMLINK_BADGE = "\u21B5"; // enter-like arrow marking a symlink, pinned to the right edge
 
 const SEGMENT_SEPARATOR = "/";
+const CHECKED_BOX = "[\u2713]";
+const UNCHECKED_BOX = "[ ]";
+const CHECKBOX_WIDTH = 3;
 const INDENT_GUIDE = "\u2502"; // centred under the ancestor's twistie
 
 /**
@@ -45,6 +48,11 @@ function rowLabel(item: ITreeItem): string {
 /** Описание строки ({@link ITreeItem.description}), либо null, если его нет или оно пустое. */
 function rowDescription(item: ITreeItem): string | null {
     return item.description !== undefined && item.description !== "" ? item.description : null;
+}
+
+/** Колонки чекбокса ({@link ITreeItem.checked}) с пробелом после него; 0 — его нет. */
+function checkboxColumns(item: ITreeItem): number {
+    return item.checked === undefined ? 0 : CHECKBOX_WIDTH + 1;
 }
 
 /** Колонки бейджа и стрелки симлинка у правого края строки с пробелом перед ними; 0 — их нет. */
@@ -153,6 +161,13 @@ export class TreeViewElement<T> extends ScrollableElement {
      */
     public onInlineAction: ((element: T, index: number) => void) | null = null;
     /**
+     * Человек переключил чекбокс строки ({@link ITreeItem.checked}): клик по нему
+     * (курсор и выделение на месте, строка не открывается и не раскрывается) или
+     * Space на строке курсора (вместо раскрытия). Новое состояние отдаёт провайдер:
+     * сменив его, вызовите {@link rerender}.
+     */
+    public onToggleCheckbox: ((element: T) => void) | null = null;
+    /**
      * Средний клик по строке. Задан — заменяет поведение по умолчанию (лист
      * открывается постоянно, фокус остаётся в дереве): Open Editors эталона
      * средним кликом закрывает редактор. Курсор переходит на строку.
@@ -233,6 +248,15 @@ export class TreeViewElement<T> extends ScrollableElement {
 
         this.rebuildFlatList();
         this.restoreSelection(selectedKey, previousIndex);
+        this.markDirty();
+    }
+
+    /**
+     * Перечитывает строки (`getTreeItem`) без запроса детей — `tree.rerender()`
+     * эталона: состав дерева прежний, сменились данные строк.
+     */
+    public rerender(): void {
+        this.rebuildFlatList();
         this.markDirty();
     }
 
@@ -541,7 +565,7 @@ export class TreeViewElement<T> extends ScrollableElement {
                 }
 
                 // Color the icon character
-                const iconStart = this.rowIndentX(node.depth) + 2;
+                const iconStart = this.checkboxStartX(node) + checkboxColumns(node.item);
                 if (rowIcon && rowIconColor !== undefined && col === iconStart) {
                     fg = rowIconColor;
                 }
@@ -550,6 +574,16 @@ export class TreeViewElement<T> extends ScrollableElement {
                 const expandIconPos = this.rowIndentX(node.depth);
                 if (col === expandIconPos && node.item.collapsible) {
                     fg = this.styleVar("list.deemphasizedForeground");
+                }
+
+                let bg = rowBg;
+                if (this.isOnCheckbox(node, col)) {
+                    const isMark = col === this.checkboxStartX(node) + 1;
+                    const active = isCursor || isSelected;
+                    bg = this.styleVar(active ? "checkbox.selectBackground" : "checkbox.background");
+                    fg = this.styleVar(
+                        isMark ? "checkbox.foreground" : active ? "checkbox.selectBorder" : "checkbox.border",
+                    );
                 }
 
                 // Отступ строки — пробелы: линия предка встаёт на место пробела.
@@ -573,7 +607,7 @@ export class TreeViewElement<T> extends ScrollableElement {
                     col++;
                     screenX++;
                 } else {
-                    context.setCell(screenX, screenY, { char, fg, bg: rowBg, width: w, style });
+                    context.setCell(screenX, screenY, { char, fg, bg, width: w, style });
                     col += w;
                     screenX += w;
                 }
@@ -851,12 +885,13 @@ export class TreeViewElement<T> extends ScrollableElement {
             const index = this.flatNodes.length;
             this.flatNodes.push({ element, depth, item, parentKey, parentIndex });
             const description = rowDescription(item);
-            // indent + expandIcon + space + icon + space + label [+ space + description]
+            // indent + expandIcon + space [+ checkbox + space] + icon + space + label [+ space + description]
             // [+ space + symlink + badge]: бейджи прижаты к краю viewport'а поверх
             // строки, и без резерва на предельной прокрутке закрыли бы конец текста.
             const rowWidth =
                 this.rowIndentX(depth) +
                 2 +
+                checkboxColumns(item) +
                 (item.icon ? 2 : 0) +
                 labelWidth +
                 (description === null ? 0 : 1 + this.textWidth(description, previousWidths, labelWidths)) +
@@ -891,7 +926,18 @@ export class TreeViewElement<T> extends ScrollableElement {
         return this.leftPadding + depth * INDENT_SIZE;
     }
 
-    /** Текст строки до метки: отступ, шеврон, иконка. */
+    /** Колонка (в координатах контента) сразу после шеврона: чекбокс, а без него иконка или метка. */
+    private checkboxStartX(node: FlatTreeNode<T>): number {
+        return this.rowIndentX(node.depth) + 2;
+    }
+
+    /** Попала ли колонка контента `col` в чекбокс строки. */
+    private isOnCheckbox(node: FlatTreeNode<T>, col: number): boolean {
+        const start = this.checkboxStartX(node);
+        return node.item.checked !== undefined && col >= start && col < start + CHECKBOX_WIDTH;
+    }
+
+    /** Текст строки до метки: отступ, шеврон, чекбокс, иконка. */
     private rowPrefix(node: FlatTreeNode<T>): string {
         const indent = " ".repeat(this.rowIndentX(node.depth));
         const expandIcon = node.item.collapsible
@@ -900,7 +946,9 @@ export class TreeViewElement<T> extends ScrollableElement {
                 : this.glyph("tree.collapsed")
             : " ";
         const icon = node.item.icon ? node.item.icon + " " : "";
-        return `${indent}${expandIcon} ${icon}`;
+        const checked = node.item.checked;
+        const checkbox = checked === undefined ? "" : `${checked ? CHECKED_BOX : UNCHECKED_BOX} `;
+        return `${indent}${expandIcon} ${checkbox}${icon}`;
     }
 
     private formatRow(node: FlatTreeNode<T>): string {
@@ -913,7 +961,7 @@ export class TreeViewElement<T> extends ScrollableElement {
 
     /** Колонка (в координатах контента), с которой начинается метка строки. */
     private labelStartX(node: FlatTreeNode<T>): number {
-        return this.rowIndentX(node.depth) + 2 + (node.item.icon ? 2 : 0);
+        return this.checkboxStartX(node) + checkboxColumns(node.item) + (node.item.icon ? 2 : 0);
     }
 
     /** Колонки сегментов компактной строки `[start, end)` в координатах контента. */
@@ -1278,6 +1326,10 @@ export class TreeViewElement<T> extends ScrollableElement {
 
     private async toggleSelected(): Promise<void> {
         const node = this.flatNodes[this.selectedIndex];
+        if (node.item.checked !== undefined) {
+            this.onToggleCheckbox?.(node.element);
+            return;
+        }
         if (!node.item.collapsible) return;
         await this.toggleExpand(node.element);
     }
@@ -1331,6 +1383,12 @@ export class TreeViewElement<T> extends ScrollableElement {
         if (action !== null) {
             this.setSelectedIndex(index);
             this.onInlineAction?.(this.flatNodes[index].element, action);
+            return;
+        }
+
+        // Клик по чекбоксу эталон до строки не доводит: ни выделения, ни открытия.
+        if (this.isOnCheckbox(this.flatNodes[index], this.scrollLeft + event.localX)) {
+            this.onToggleCheckbox?.(this.flatNodes[index].element);
             return;
         }
 
@@ -1393,6 +1451,8 @@ export class TreeViewElement<T> extends ScrollableElement {
 
         const node = this.flatNodes[index];
         if (this.inlineActionAt(node, event.localX) !== null) return;
+        // Оба клика уже переключили чекбокс.
+        if (this.isOnCheckbox(node, this.scrollLeft + event.localX)) return;
         if (this.opensLikeLeaf(node) && !this.isOnTwistie(node, this.scrollLeft + event.localX)) {
             this.onActivate?.(node.element, OPEN_PINNED);
             return;
