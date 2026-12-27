@@ -50,6 +50,8 @@ export const STYLE_TOKEN_DEFAULTS = {
     "list.hoverBackground": packRgb(42, 45, 46),
     "list.deemphasizedForeground": packRgb(150, 150, 150),
     "list.highlightForeground": packRgb(100, 200, 255),
+    // Фон совпадения в метке; дефолт VS Code — `editor.findMatchHighlightBackground` (`#EA5C0055`).
+    "list.filterMatchBackground": packRgba(0xea, 0x5c, 0x00, 0x55),
     // Отступные линии дерева: неактивная — 40% альфы активной (`transparent(…, 0.4)` эталона).
     "tree.indentGuidesStroke": packRgb(88, 88, 88),
     "tree.inactiveIndentGuidesStroke": packRgba(88, 88, 88, 0x66),

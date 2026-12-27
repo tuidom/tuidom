@@ -221,6 +221,12 @@ A tab can carry a file decoration: `labelColor` (a number or a token) paints the
 name, `badge` (a letter or two) stands after it in the same color. A tab too
 narrow for both cuts the name and keeps the badge.
 
+### Tree rows
+
+`ITreeItem.labelHighlights` marks parts of a row's label (search matches): each
+`[start, end)` range, in string offsets, gets the `list.filterMatchBackground`
+background over the row's own one, so it stays visible on a selected row.
+
 ### Repaint from layout
 
 An element whose look follows its children's layout (a frame drawing joints

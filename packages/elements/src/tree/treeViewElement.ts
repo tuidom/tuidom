@@ -504,6 +504,8 @@ export class TreeViewElement<T> extends ScrollableElement {
             // строке берёт её цвет — по тому же правилу, что цвет-декорация имени.
             const descriptionFg = isCursor || isSelected ? rowFg : this.styleVar("descriptionForeground");
             const dl = new DisplayLine(rowText);
+            const highlights = node.item.labelHighlights ?? [];
+            const labelOffset = this.rowPrefix(node).length;
             const guideFgs =
                 activeGuides === null ? null : this.rowGuideColors(nodeIndex, activeGuides, showInactiveGuides);
 
@@ -525,6 +527,7 @@ export class TreeViewElement<T> extends ScrollableElement {
                 const slot = dl.graphemeAtColumn(col);
                 /* v8 ignore start -- defensive: graphemeAtColumn is non-null whenever charAtColumn already returned a non-empty char */
                 const w = slot ? slot.displayWidth : 1;
+                const offset = slot ? slot.offset : 0;
                 /* v8 ignore stop */
                 let fg = rowFg;
 
@@ -560,7 +563,12 @@ export class TreeViewElement<T> extends ScrollableElement {
                 let style = underlined.some((span) => col >= span.start && col < span.end)
                     ? StyleFlags.Underline
                     : StyleFlags.None;
-                if (italic && col >= labelStart && col < labelEnd) style |= StyleFlags.Italic;
+                const inLabel = col >= labelStart && col < labelEnd;
+                if (italic && inLabel) style |= StyleFlags.Italic;
+                const highlighted =
+                    inLabel &&
+                    highlights.some((range) => offset - labelOffset >= range.start && offset - labelOffset < range.end);
+                const cellX = screenX;
 
                 if (w === 2 && screenX + 1 >= viewportWidth) {
                     context.setCell(screenX, screenY, { char: " ", fg, bg: rowBg, width: 1 });
@@ -571,6 +579,9 @@ export class TreeViewElement<T> extends ScrollableElement {
                     col += w;
                     screenX += w;
                 }
+                // Патчем поверх фона строки: полупрозрачный цвет смешивается с ним,
+                // поэтому подсветка видна и на выделенной строке.
+                if (highlighted) context.setCell(cellX, screenY, { bg: this.styleVar("list.filterMatchBackground") });
             }
 
             // Правый край строки: буква-бейдж статуса (git) прижат к самому краю и
@@ -882,7 +893,8 @@ export class TreeViewElement<T> extends ScrollableElement {
         return this.leftPadding + depth * INDENT_SIZE;
     }
 
-    private formatRow(node: FlatTreeNode<T>): string {
+    /** Текст строки до метки: отступ, шеврон, иконка. */
+    private rowPrefix(node: FlatTreeNode<T>): string {
         const indent = " ".repeat(this.rowIndentX(node.depth));
         const expandIcon = node.item.collapsible
             ? this.expandedKeys.has(this.provider.getKey(node.element))
@@ -890,9 +902,13 @@ export class TreeViewElement<T> extends ScrollableElement {
                 : this.glyph("tree.collapsed")
             : " ";
         const icon = node.item.icon ? node.item.icon + " " : "";
+        return `${indent}${expandIcon} ${icon}`;
+    }
+
+    private formatRow(node: FlatTreeNode<T>): string {
         const description = rowDescription(node.item);
         const suffix = description === null ? "" : ` ${description}`;
-        return `${indent}${expandIcon} ${icon}${rowLabel(node.item)}${suffix}`;
+        return `${this.rowPrefix(node)}${rowLabel(node.item)}${suffix}`;
     }
 
     // ─── Private: сегменты компактной строки ───
