@@ -56,6 +56,13 @@ export const STYLE_TOKEN_DEFAULTS = {
     "tree.indentGuidesStroke": packRgb(88, 88, 88),
     "tree.inactiveIndentGuidesStroke": packRgba(88, 88, 88, 0x66),
 
+    // ── Чекбокс строки дерева (`select*` — на выбранной строке) ──
+    "checkbox.background": packRgb(60, 60, 60),
+    "checkbox.foreground": packRgb(240, 240, 240),
+    "checkbox.border": packRgb(107, 107, 107),
+    "checkbox.selectBackground": packRgb(37, 37, 38),
+    "checkbox.selectBorder": packRgb(197, 197, 197),
+
     // ── Скроллбар (фон колонки наследуется каскадом от хозяина) ──
     "scrollbarSlider.background": packRgb(100, 100, 100),
     "scrollbar.background": packRgb(50, 50, 50),
