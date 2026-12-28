@@ -232,6 +232,12 @@ export class ListViewElement extends ScrollableElement {
     public onCollapsedChanged: ((element: TUIElement, collapsed: boolean) => void) | null = null;
     public onContextMenu: ((element: TUIElement, screenX: number, screenY: number) => void) | null = null;
     /**
+     * Контекстное меню мимо строк: правый клик ниже последней строки или по
+     * разделителю, а от клавиатуры — когда текущей строки нет (якорь — левый
+     * верхний угол списка). Курсор и выбор не меняются.
+     */
+    public onEmptyAreaContextMenu: ((screenX: number, screenY: number) => void) | null = null;
+    /**
      * Одиночный левый клик по строке без детей (без модификаторов) открывает её —
      * `workbench.list.openMode: singleClick` эталона. Выключено по умолчанию:
      * строку открывают двойной клик и Enter. Читается на каждом клике.
@@ -665,14 +671,17 @@ export class ListViewElement extends ScrollableElement {
     /**
      * Единый вход контекстного меню: от мыши — строка под кликом (мультивыбор по
      * выбранной строке не сбрасывается), от клавиатуры — строка курсора с якорем
-     * на её глобальной позиции. Виджет только сигналит {@link onContextMenu} —
-     * сборка и показ меню на стороне владельца.
+     * на её глобальной позиции; строки нет — {@link onEmptyAreaContextMenu}.
+     * Виджет только сигналит — сборка и показ меню на стороне владельца.
      */
     private handleContextMenu(event: TUIContextMenuEvent): void {
         const rows = this.ensureProjection();
         if (event.trigger === "mouse") {
             const index = this.rowIndexAtLocalY(event.localY);
-            if (index === null) return;
+            if (index === null) {
+                this.onEmptyAreaContextMenu?.(event.screenX, event.screenY);
+                return;
+            }
             const row = rows[index];
             // Не сбрасываем множественный выбор, если кликнули по уже выбранной строке.
             if (!this.selectedIds.has(row.id)) {
@@ -684,9 +693,13 @@ export class ListViewElement extends ScrollableElement {
             this.onContextMenu?.(row.element, event.screenX, event.screenY);
             return;
         }
-        if (this.cursorIndex < 0 || this.cursorIndex >= rows.length) return;
+        const row = this.cursorCleared ? undefined : rows.at(this.cursorIndex);
+        if (row === undefined) {
+            this.onEmptyAreaContextMenu?.(this.globalPosition.x, this.globalPosition.y);
+            return;
+        }
         this.onContextMenu?.(
-            rows[this.cursorIndex].element,
+            row.element,
             this.globalPosition.x,
             this.globalPosition.y + (this.rowTops[this.cursorIndex] - this.scrollTop),
         );
