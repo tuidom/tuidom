@@ -163,6 +163,59 @@ describe("ListViewElement mouse", () => {
         expect(screenY).toBe(list.globalPosition.y + 2);
     });
 
+    it("right click below the last row fires onEmptyAreaContextMenu and keeps the cursor", () => {
+        const list = createFlatList(3);
+        const onContextMenu = vi.fn();
+        const onEmptyAreaContextMenu = vi.fn();
+        list.onContextMenu = onContextMenu;
+        list.onEmptyAreaContextMenu = onEmptyAreaContextMenu;
+        mouse(list, "click", { localX: 0, localY: 2 });
+
+        mouse(list, "contextmenu", { localX: 4, localY: 3 });
+
+        expect(onEmptyAreaContextMenu.mock.calls).toEqual([[14, 23]]);
+        expect(onContextMenu).not.toHaveBeenCalled();
+        expect(list.getCursorElement()?.id).toBe("r2");
+
+        mouse(list, "contextmenu", { localX: 4, localY: 1 });
+        expect(onEmptyAreaContextMenu).toHaveBeenCalledTimes(1);
+        expect(onContextMenu).toHaveBeenCalledTimes(1);
+    });
+
+    it("keyboard contextmenu without a current row fires onEmptyAreaContextMenu at the list's corner", () => {
+        const list = createFlatList(3);
+        const onContextMenu = vi.fn();
+        const onEmptyAreaContextMenu = vi.fn();
+        list.onContextMenu = onContextMenu;
+        list.onEmptyAreaContextMenu = onEmptyAreaContextMenu;
+        const pressMenuKey = (): void => {
+            list.dispatchEvent(
+                new TUIContextMenuEvent({
+                    trigger: "keyboard",
+                    button: "none",
+                    screenX: 7,
+                    screenY: 7,
+                    localX: 0,
+                    localY: 0,
+                }),
+            );
+        };
+
+        pressMenuKey();
+        expect(onEmptyAreaContextMenu).not.toHaveBeenCalled();
+        expect(onContextMenu).toHaveBeenCalledTimes(1);
+
+        list.clearCursor();
+        pressMenuKey();
+        expect(onEmptyAreaContextMenu.mock.calls).toEqual([[list.globalPosition.x, list.globalPosition.y]]);
+        expect(onContextMenu).toHaveBeenCalledTimes(1);
+
+        list.clear();
+        pressMenuKey();
+        expect(onEmptyAreaContextMenu).toHaveBeenCalledTimes(2);
+        expect(onContextMenu).toHaveBeenCalledTimes(1);
+    });
+
     it("right click on an unselected row resets the multi-selection", () => {
         const list = createFlatList();
         mouse(list, "click", { localX: 0, localY: 3, ctrlKey: true });
