@@ -99,6 +99,13 @@ export interface ITerminalSurface {
      */
     scrollLines(delta: number): void;
 
+    /**
+     * Высота сетки эмулятора, если она бывает меньше выделенной области (программа попросила
+     * фиксированный размер): страница Shift+PageUp/PageDown считается по ней. Нет поля —
+     * сетка занимает всю высоту виджета.
+     */
+    readonly viewportRows?: number;
+
     /** Держать PTY+эмулятор по выделенной области; no-op при совпадении. */
     resize(cols: number, rows: number): void;
 

@@ -102,6 +102,13 @@ describe("TerminalViewElement — прокрутка с клавиатуры", (
         expect(surface.writes).toEqual([]);
     });
 
+    it("страница — по сетке поверхности, если она ниже виджета", () => {
+        const { el, surface } = makeElement();
+        surface.viewportRows = HEIGHT - 1;
+        el.dispatchEvent(key("PageUp", true));
+        expect(surface.scrollOffset).toBe(HEIGHT - 2);
+    });
+
     it.each([1, 3, 15])(
         "Shift+PageUp/PageDown листает и под kitty-протоколом (флаги %i), отпускание в PTY не уходит",
         (flags) => {
