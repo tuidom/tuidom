@@ -23,7 +23,7 @@ export const PREVIEW_STATE = "preview";
 export class EditorTabItemElement extends TUIElement {
     private label: string;
     private icon: string;
-    private iconColor: number;
+    private iconColor: StyleColor | undefined;
     private modified: boolean;
     private readOnly: boolean;
     private deleted: boolean;
@@ -43,7 +43,8 @@ export class EditorTabItemElement extends TUIElement {
     public constructor(
         label: string,
         icon: string,
-        iconColor: number,
+        /** `undefined`: the icon takes the tab's text color, active or not. */
+        iconColor: StyleColor | undefined,
         options?: {
             modified?: boolean;
             readOnly?: boolean;
@@ -123,7 +124,7 @@ export class EditorTabItemElement extends TUIElement {
         return this.icon;
     }
 
-    public setIcon(icon: string, color: number): void {
+    public setIcon(icon: string, color: StyleColor | undefined): void {
         this.icon = icon;
         this.iconColor = color;
         this.markDirty();
@@ -340,7 +341,8 @@ export class EditorTabItemElement extends TUIElement {
         let x = 1 + this.paddingLeft;
 
         if (this.icon.length > 0 && x < end) {
-            context.setCell(x, y, { char: this.icon, fg: this.iconColor, bg });
+            const iconFg = this.iconColor === undefined ? fg : this.resolveColor(this.iconColor);
+            context.setCell(x, y, { char: this.icon, fg: iconFg, bg });
             x += this.icon.length + 1;
         }
 
