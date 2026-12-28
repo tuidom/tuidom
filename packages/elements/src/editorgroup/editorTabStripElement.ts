@@ -13,7 +13,8 @@ import { DELETED_STATE, EditorTabItemElement, TAB_HEIGHT } from "./editorTabItem
 export interface TabInfo {
     label: string;
     icon: string;
-    iconColor: number;
+    /** A number or a token; without it the icon takes the tab's text color, active or not. */
+    iconColor?: StyleColor;
     isModified: boolean;
     /** Read-only буфер — вкладка получает метку-замок. */
     isReadOnly: boolean;
