@@ -49,6 +49,8 @@ export class FakeTerminalSurface implements ITerminalSurface, IDisposable {
     /** Сколько строк истории лежит выше вьюпорта: потолок для `scrollLines`. */
     public scrollbackLines = 0;
     public scrollOffset = 0;
+    /** Высота сетки, если она меньше виджета; нет — во всю высоту. */
+    public viewportRows?: number;
     /** Стал ли фейк «убитым» — контроллер обязан звать dispose() при закрытии терминала. */
     public disposed = false;
 

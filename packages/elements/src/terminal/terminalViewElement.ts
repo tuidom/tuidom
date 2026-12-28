@@ -209,7 +209,7 @@ export class TerminalViewElement extends TUIElement {
             if (key.shiftKey && (key.key === "PageUp" || key.key === "PageDown")) {
                 event.preventDefault();
                 if (isKeyup) return;
-                const page = Math.max(1, this.layoutSize.height - 1);
+                const page = Math.max(1, (this.surface.viewportRows ?? this.layoutSize.height) - 1);
                 this.surface.scrollLines(key.key === "PageUp" ? -page : page);
                 return;
             }
