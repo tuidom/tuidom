@@ -233,6 +233,11 @@ the state: a click on the box (which neither selects nor opens the row) or Space
 the cursor row calls `onToggleCheckbox`; change the state there and call
 `rerender()`, which rereads the rows without asking for children again.
 
+`onHover` tells which row is under the mouse: once per row entered, `null` when the
+mouse leaves the rows or the row moves away from under it (a scroll, a rebuild). The
+row that lands under a resting mouse is reported on the next mouse move, so scrolling
+from the keyboard never hovers one.
+
 ### Repaint from layout
 
 An element whose look follows its children's layout (a frame drawing joints
