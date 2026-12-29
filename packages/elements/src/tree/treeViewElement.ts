@@ -143,6 +143,8 @@ export class TreeViewElement<T> extends ScrollableElement {
     private hoveredSegment: number | null = null;
     /** Inline-действие под мышью на {@link hoveredIndex} (подсвечено фоном, как `:hover` кнопки у эталона). */
     private hoveredAction: number | null = null;
+    /** Ключ строки, о которой последним сообщил {@link onHover}; null — ни о какой. */
+    private reportedHoverKey: string | null = null;
     private typeaheadBuffer = "";
     private typeaheadTimer: ReturnType<typeof setTimeout> | null = null;
     /** Высота последней раскладки; null — дерево ещё не раскладывали (`layoutSize` там — значение по умолчанию). */
@@ -173,6 +175,13 @@ export class TreeViewElement<T> extends ScrollableElement {
      * средним кликом закрывает редактор. Курсор переходит на строку.
      */
     public onMiddleClick: ((element: T) => void) | null = null;
+    /**
+     * Мышь встала на другую строку (`onMouseOver`/`onMouseOut` дерева эталона);
+     * `null` — ушла со строк. `null` приходит и когда строка сама уехала из-под
+     * мыши (прокрутка, пересборка списка): о новой строке под неподвижной мышью
+     * сообщит только следующее движение, поэтому клавиатура её не «наводит».
+     */
+    public onHover: ((element: T | null) => void) | null = null;
     /**
      * Раскрывать узел только шевроном — `expandOnlyOnTwistieClick` дерева
      * эталона. `true` (по умолчанию): клик по имени лишь выделяет, узел
@@ -867,6 +876,10 @@ export class TreeViewElement<T> extends ScrollableElement {
             const state = previousSegments.get(key);
             if (state !== undefined) this.segmentStates.set(key, state);
         }
+        const hovered = this.hoveredIndex === null ? undefined : this.flatNodes.at(this.hoveredIndex);
+        if (hovered === undefined || this.provider.getKey(hovered.element) !== this.reportedHoverKey) {
+            this.reportHover(null);
+        }
     }
 
     private appendChildren(
@@ -1153,6 +1166,12 @@ export class TreeViewElement<T> extends ScrollableElement {
             }
         }
         return size;
+    }
+
+    public override scrollTo(left: number, top: number): void {
+        const previousTop = this.scrollTop;
+        super.scrollTo(left, top);
+        if (this.scrollTop !== previousTop) this.reportHover(null);
     }
 
     private ensureVisible(index: number): void {
@@ -1481,6 +1500,15 @@ export class TreeViewElement<T> extends ScrollableElement {
             this.hoveredAction = newAction;
             this.markDirty();
         }
+        this.reportHover(node);
+    }
+
+    /** Зовёт {@link onHover}, если строка под мышью сменилась. */
+    private reportHover(node: FlatTreeNode<T> | null): void {
+        const key = node === null ? null : this.provider.getKey(node.element);
+        if (key === this.reportedHoverKey) return;
+        this.reportedHoverKey = key;
+        this.onHover?.(node === null ? null : node.element);
     }
 
     private handleMouseLeave(): void {
@@ -1491,6 +1519,7 @@ export class TreeViewElement<T> extends ScrollableElement {
             this.hoveredAction = null;
             this.markDirty();
         }
+        this.reportHover(null);
     }
 
     private handleWheel(event: TUIMouseEvent): void {
