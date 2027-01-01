@@ -79,6 +79,24 @@ describe("TreeViewElement — openable rows", () => {
         expect(activate).toHaveBeenCalledExactlyOnceWith(OPENABLE, { pinned: true, preserveFocus: false });
     });
 
+    it.each([
+        ["expands by the chevron only: the double click toggles it, as upstream", true],
+        ["expands on a click: both clicks have toggled it already", false],
+    ])("a double click opens a row that %s", async (_name, onlyTwistie) => {
+        const tree = await createTree(true);
+        tree.expandOnlyOnTwistieClick = onlyTwistie;
+        const activate = vi.fn();
+        const expanded = vi.fn();
+        tree.onActivate = activate;
+        tree.onExpandedChanged = expanded;
+
+        mouse(tree, "dblclick", LABEL_X, 0);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(activate).toHaveBeenCalledExactlyOnceWith(OPENABLE, { pinned: true, preserveFocus: false });
+        expect(expanded.mock.calls).toEqual(onlyTwistie ? [[OPENABLE, true]] : []);
+    });
+
     it("the chevron only expands, on a click and on a double click", async () => {
         const tree = await createTree(true);
         const activate = vi.fn();

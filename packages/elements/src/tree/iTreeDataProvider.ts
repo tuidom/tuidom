@@ -42,7 +42,8 @@ export interface ITreeItem {
     readonly collapsible: boolean;
     /**
      * Раскрывающуюся строку мышь открывает как лист (`TreeItem.command` у VS Code):
-     * клик и двойной клик зовут `onActivate`, шеврон только раскрывает.
+     * клик и двойной клик зовут `onActivate`, шеврон только раскрывает. Переключают узел
+     * те же жесты, что и без поля ({@link TreeViewElement.expandOnlyOnTwistieClick}).
      */
     readonly openable?: boolean;
     /** Помечает элемент как символическую ссылку: рисуется стрелка-badge у левого края. */

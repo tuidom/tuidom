@@ -1461,8 +1461,9 @@ export class TreeViewElement<T> extends ScrollableElement {
      * Движок шлёт dblclick после второго click. Каждый клик уже переключил
      * узел, если строка раскрывается кликом или клик пришёлся в шеврон, —
      * тогда dblclick узел не трогает (у эталона двойной клик по папке так же
-     * раскрывает и сворачивает её). Иначе переключает он. Лист двойной клик
-     * открывает постоянно (`onMouseDblClick` эталона: `pinned`, фокус уходит).
+     * раскрывает и сворачивает её). Иначе переключает он. Лист и строку с
+     * {@link ITreeItem.openable} двойной клик открывает постоянно
+     * (`onMouseDblClick` эталона: `pinned`, фокус уходит), вторую — и переключая.
      */
     private handleDblClick(event: TUIMouseEvent): void {
         const index = this.scrollTop + event.localY;
@@ -1472,12 +1473,10 @@ export class TreeViewElement<T> extends ScrollableElement {
         if (this.inlineActionAt(node, event.localX) !== null) return;
         // Оба клика уже переключили чекбокс.
         if (this.isOnCheckbox(node, this.scrollLeft + event.localX)) return;
-        if (this.opensLikeLeaf(node) && !this.isOnTwistie(node, this.scrollLeft + event.localX)) {
-            this.onActivate?.(node.element, OPEN_PINNED);
-            return;
-        }
-        if (this.isOnTwistie(node, this.scrollLeft + event.localX) || this.expandsOnRowGesture(node)) return;
-        void this.toggleExpand(node.element);
+        if (this.isOnTwistie(node, this.scrollLeft + event.localX)) return;
+        // До открытия: обработчик вправе сменить ответ `expandOnlyOnTwistieClick`.
+        if (node.item.collapsible && !this.expandsOnRowGesture(node)) void this.toggleExpand(node.element);
+        if (this.opensLikeLeaf(node)) this.onActivate?.(node.element, OPEN_PINNED);
     }
 
     private handleMouseMove(event: TUIMouseEvent): void {
