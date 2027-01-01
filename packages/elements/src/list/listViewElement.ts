@@ -218,7 +218,11 @@ export class ListViewElement extends ScrollableElement {
     private cursorCleared = false;
     private anchorIndex = 0;
     private selectedIds = new Set<string>();
-    private hoveredIndex: number | null = null;
+    /**
+     * Линия вьюпорта под указателем. Не индекс строки: строки уезжают из-под неподвижной мыши
+     * (прокрутка, {@link clear} с новыми строками), а hover остаётся за тем, что под ней, как `:hover` в CSS.
+     */
+    private hoveredLine: number | null = null;
     /** Курсор, запомненный по id на время грязной проекции (restoreSelection дерева). */
     private pendingCursorId: string | null = null;
     private pendingCursorIndex = 0;
@@ -336,7 +340,6 @@ export class ListViewElement extends ScrollableElement {
         this.cursorIndex = 0;
         this.cursorCleared = false;
         this.anchorIndex = 0;
-        this.hoveredIndex = null;
         this.pendingCursorId = null;
         this.pendingCursorIndex = 0;
         this.scrollTop = 0;
@@ -564,6 +567,7 @@ export class ListViewElement extends ScrollableElement {
         this.scrollTop = this.snapScrollTop(requestedScrollTop, size.height);
         const [start, end] = this.windowIndices(this.scrollTop, size.height);
         const listFocused = this.isFocused;
+        const hoveredIndex = this.hoveredRowIndex();
         for (let i = start; i < end; i++) {
             const row = rows[i];
             const y = this.rowTops[i] - this.scrollTop;
@@ -573,11 +577,8 @@ export class ListViewElement extends ScrollableElement {
             // оставлял бы корень грязным и следующий ввод рендерил бы пустой кадр.
             const isCursor = !this.cursorCleared && i === this.cursorIndex;
             row.host.setStyleStateDuringLayout("selected", isCursor || this.selectedIds.has(row.id));
-            row.host.setStyleStateDuringLayout("hover", i === this.hoveredIndex);
-            row.host.setStyleStateDuringLayout(
-                LIST_ROW_ACTIVE_STATE,
-                i === this.hoveredIndex || (isCursor && listFocused),
-            );
+            row.host.setStyleStateDuringLayout("hover", i === hoveredIndex);
+            row.host.setStyleStateDuringLayout(LIST_ROW_ACTIVE_STATE, i === hoveredIndex || (isCursor && listFocused));
             // Строка выше вьюпорта (единственная в окне) режется по его высоте.
             const height = Math.min(row.height, size.height - y);
             this.layoutChild(row.host, 0, y, BoxConstraints.tight(new Size(size.width, height)));
@@ -1348,18 +1349,21 @@ export class ListViewElement extends ScrollableElement {
     }
 
     private handleMouseMove(event: TUIMouseEvent): void {
-        const newHovered = this.rowIndexAtLocalY(event.localY);
-        if (newHovered !== this.hoveredIndex) {
-            this.hoveredIndex = newHovered;
-            this.markDirty();
-        }
+        this.setHoveredLine(event.localY);
     }
 
     private handleMouseLeave(): void {
-        if (this.hoveredIndex !== null) {
-            this.hoveredIndex = null;
-            this.markDirty();
-        }
+        this.setHoveredLine(null);
+    }
+
+    private setHoveredLine(line: number | null): void {
+        const previous = this.hoveredRowIndex();
+        this.hoveredLine = line;
+        if (this.hoveredRowIndex() !== previous) this.markDirty();
+    }
+
+    private hoveredRowIndex(): number | null {
+        return this.hoveredLine === null ? null : this.rowIndexAtLocalY(this.hoveredLine);
     }
 
     /** Три линии, но не меньше одной строки: прокрутка привязана к верху строки. */

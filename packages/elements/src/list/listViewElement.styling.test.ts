@@ -1,5 +1,6 @@
 import { packRgb } from "@tuidom/core/common/colorUtils";
 import { Point, Size } from "@tuidom/core/common/geometryPromitives";
+import { TUIMouseEvent } from "@tuidom/core/dom/events/tuiMouseEvent";
 import type { MouseToken } from "@tuidom/core/input/rawTerminalToken";
 import { TestApp } from "@tuidom/testing/TestApp";
 import { describe, expect, it } from "vitest";
@@ -161,5 +162,73 @@ describe("ListViewElement — LIST_ROW_ACTIVE_STATE", () => {
 
         expect(list.hasStyleState("hover")).toBe(true);
         expect(isRowActive(list, "a")).toBe(false);
+    });
+});
+
+describe("ListViewElement — hover под неподвижной мышью", () => {
+    function hovered(list: ListViewElement): string[] {
+        return list
+            .querySelectorAll("TextLabelElement")
+            .filter((row) => row.hasStyleStateWithin(LIST_ROW_ACTIVE_STATE))
+            .map((row) => row.id ?? "");
+    }
+
+    function createLongList(): { list: ListViewElement; app: TestApp } {
+        const list = new ListViewElement();
+        for (let i = 0; i < 20; i++) list.appendRow(makeRow(`r${String(i)}`));
+        const app = TestApp.createWithContent(list, new Size(20, 5));
+        app.backend.simulateMouse(makeMouseToken({ action: "move", x: 3, y: 2 }));
+        app.render();
+        return { list, app };
+    }
+
+    it("прокрутка отдаёт hover строке, приехавшей под указатель", () => {
+        const { list, app } = createLongList();
+        const hoverLines = (): number[] =>
+            [0, 1, 2, 3, 4].filter((y) => app.backend.getBgAt(new Point(0, y)) === HOVER_BG);
+        expect(hovered(list)).toEqual(["r1"]);
+
+        list.scrollTo(0, 4);
+        app.render();
+        expect(hovered(list)).toContain("r5");
+        expect(hoverLines()).toEqual([1]);
+
+        // r1 снова в окне, но уже не под указателем.
+        list.scrollTo(0, 1);
+        app.render();
+        expect(app.backend.screenToString()).toContain("r1");
+        expect(hoverLines()).toEqual([1]);
+    });
+
+    it("новые строки после clear: hover у той, что под указателем", () => {
+        const { list, app } = createLongList();
+        list.clear();
+        list.appendRow(makeRow("x"));
+        list.appendRow(makeRow("y"));
+        app.render();
+        expect(hovered(list)).toEqual(["y"]);
+    });
+
+    it("строк стало меньше — под указателем пусто, hover нет ни у кого", () => {
+        const { list, app } = createLongList();
+        list.clear();
+        list.appendRow(makeRow("x"));
+        app.render();
+        expect(hovered(list)).toEqual([]);
+    });
+
+    it("мышь ушла со списка — новые строки hover не получают", () => {
+        const { list, app } = createLongList();
+        list.dispatchEvent(
+            new TUIMouseEvent("mouseleave", { button: "none", screenX: 0, screenY: 0, localX: 0, localY: 0 }),
+        );
+        app.render();
+        expect(hovered(list)).toEqual([]);
+
+        list.clear();
+        list.appendRow(makeRow("x"));
+        list.appendRow(makeRow("y"));
+        app.render();
+        expect(hovered(list)).toEqual([]);
     });
 });
