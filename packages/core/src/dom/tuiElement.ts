@@ -1128,8 +1128,11 @@ export class TUIElement {
             if (old !== null && moved) sink.add(old);
         }
         // Спуск: найти paint-dirty потомков и/или обновить их lastPaintedRect
-        // после переезда предка (их экранные rect'ы сменились все разом).
-        const descend = !atomic && (moved || this.hasPaintDirtyDescendant);
+        // после переезда предка (их экранные rect'ы сменились все разом) или
+        // его собственной перераскладки (setChildren сдвинул оставшихся детей,
+        // сами они чистые): протухший rect оставил бы призрак при следующем
+        // переезде.
+        const descend = !atomic && (moved || this.isPaintDirty || this.hasPaintDirtyDescendant);
         this.lastPaintedRect = rect;
         this.isPaintDirty = false;
         this.hasPaintDirtyDescendant = false;
