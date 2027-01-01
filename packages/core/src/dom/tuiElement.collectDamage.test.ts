@@ -13,9 +13,19 @@ function rect(x: number, y: number, w: number, h: number): Rect {
     return new Rect(new Point(x, y), new Size(w, h));
 }
 
+/** Считает спуски damage-обхода в своих детей. */
+class CountingPaneElement extends TUIElement {
+    public descents = 0;
+
+    protected override collectChildrenDamage(sink: DamageList, origin: Point): void {
+        this.descents++;
+        super.collectChildrenDamage(sink, origin);
+    }
+}
+
 /** Контейнер с двумя панелями 5×2; позиция B настраивается. */
 class TwoPanesElement extends TUIElement {
-    public readonly paneA = new TUIElement();
+    public readonly paneA = new CountingPaneElement();
     public readonly paneB = new TUIElement();
     public paneBPosition = new Point(10, 0);
 
@@ -108,15 +118,30 @@ describe("TUIElement.collectDamage", () => {
         expect(root.takePendingDetachDamage()).toHaveLength(0); // дренаж одноразовый
     });
 
-    it("markDirty контейнера повреждает его rect, но не спускается в чистых детей", () => {
+    it("markDirty контейнера повреждает его rect; дальше чистых детей обход не идёт", () => {
         const root = createSettled();
-        const spy = vi.spyOn(root.paneA, "collectDamage");
+        const before = root.paneA.descents;
         root.markDirty();
 
         // Контейнер paint-dirty — его rect (накрывающий детей) в damage.
         expect(collect(root)).toEqual([rect(0, 0, 20, 10)]);
-        // hasPaintDirtyDescendant не выставлялся — спуска в детей не было.
-        expect(spy).not.toHaveBeenCalled();
+        // Дети проверены (могли переехать), но стоят на месте — глубже незачем.
+        expect(root.paneA.descents).toBe(before);
+    });
+
+    it("ребёнок, переехавший в кадре грязного контейнера, при следующем переезде повреждает то место, где стоит", () => {
+        const root = createSettled();
+        // Контейнер грязен сам (setChildren), чистый B сдвинут его раскладкой.
+        root.paneBPosition = new Point(12, 5);
+        root.markDirty();
+        expect(collect(root)).toEqual([rect(0, 0, 20, 10)]);
+
+        root.paneBPosition = new Point(3, 7);
+        root.paneA.markDirty();
+        const damage = collect(root);
+        expect(damage).toContainEqual(rect(12, 5, 5, 2));
+        expect(damage).toContainEqual(rect(3, 7, 5, 2));
+        expect(damage).not.toContainEqual(rect(10, 0, 5, 2));
     });
 });
 
